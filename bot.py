@@ -781,7 +781,12 @@ async def _update_profile_locked(s, bot, uid, *, row=None, parts=None):
 
     try:
         msg = await asyncio.wait_for(
-            bot.send_message(chat_id=s.cfg.group_id, message_thread_id=expected_topic_id, text=body),
+            bot.send_message(
+                chat_id=s.cfg.group_id,
+                message_thread_id=expected_topic_id,
+                text=body,
+                disable_notification=True,
+            ),
             timeout=api_timeout,
         )
     except asyncio.CancelledError:

@@ -1096,6 +1096,7 @@ async def mirror_one_broadcast(application, s) -> bool:
                 chat_id=s.cfg.group_id,
                 message_thread_id=int(job["topic_id"]),
                 text=text,
+                disable_notification=True,
             ),
             timeout=api_timeout,
         )

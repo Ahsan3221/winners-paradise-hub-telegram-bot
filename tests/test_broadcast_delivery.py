@@ -85,6 +85,7 @@ def test_mirror_sends_only_to_staff_chat_with_claim_fencing():
         bot.send_message.assert_awaited_once()
         assert bot.send_message.await_args.kwargs["chat_id"] == -100909
         assert bot.send_message.await_args.kwargs["message_thread_id"] == 999
+        assert bot.send_message.await_args.kwargs["disable_notification"] is True
         db.outbox_mirror_mark_sending.assert_awaited_once()
         db.outbox_mirror_result.assert_awaited_once_with(
             44, "tok-44", "sent", telegram_message_id=777

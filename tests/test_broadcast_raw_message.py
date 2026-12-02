@@ -122,6 +122,7 @@ def test_staff_topic_keeps_only_broadcast_sent_marker():
             chat_id=-1003,
             message_thread_id=234,
             text="📢 BROADCAST SENT\n\n" + SAMPLE,
+            disable_notification=True,
         )
         db.outbox_mirror_result.assert_awaited_once_with(
             31, "tok-31", "sent", telegram_message_id=611
