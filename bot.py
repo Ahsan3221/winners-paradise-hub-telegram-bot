@@ -1293,7 +1293,7 @@ async def _reject_blocked(update, context):
 
 
 async def customer_start(update, context):
-    """Register customer for support without auto-enrolling promotional consent."""
+    """Register or update customer on /start while preserving existing block and opt-out flags."""
     if not in_private(update):
         return
     if await _reject_blocked(update, context):
@@ -1351,8 +1351,6 @@ async def help_command(update, context):
         "/start — Begin support\n"
         "/games — Choose a game\n"
         "/support — Contact staff\n"
-        "/optin — Turn on optional updates\n"
-        "/optout — Turn off optional updates (keeps support active)\n"
         "/privacy — Privacy policy\n"
         "/delete_data — Request account deletion\n"
         "Or simply send a message here."
@@ -2634,14 +2632,13 @@ async def privacy(update, context):
     if url:
         await update.message.reply_text(
             f"🔒 Privacy policy: {url}\n"
-            "Use /optout to disable optional updates without affecting support, or /delete_data to request deletion."
+            "Contact support anytime regarding your preferences, or use /delete_data to request account deletion."
         )
     else:
         await update.message.reply_text(
             "🔒 Our support bot retains your messages in a private support group and stores your Telegram ID, "
-            "support choices and optional game-account usernames. Optional updates require affirmative /optin and "
-            "can be disabled anytime with /optout without affecting support. Use /delete_data to request deletion. "
-            "Staff topic copies may require separate removal."
+            "support choices and optional game-account usernames. Contact support anytime regarding your preferences "
+            "or use /delete_data to request deletion. Staff topic copies may require separate removal."
         )
 
 
@@ -2698,34 +2695,6 @@ async def delete_callback(update, context):
     )
 
 
-async def optin(update, context):
-    """Affirmative customer consent for optional updates (separate from support registration)."""
-    if not in_private(update):
-        return
-    if await _reject_blocked(update, context):
-        return
-    s = state(context)
-    try:
-        await s.db.upsert_user(update.effective_user, clear_bot_blocked=True)
-    except TypeError:
-        await s.db.upsert_user(update.effective_user)
-    await s.db.opt_in(update.effective_user.id, True)
-    await update.message.reply_text("✅ Optional updates enabled. Use /optout anytime to turn them off.")
-
-
-async def optout(update, context):
-    """Withdraw consent for optional messages without disabling customer support."""
-    if not in_private(update):
-        return
-    s = state(context)
-    try:
-        await s.db.upsert_user(update.effective_user, clear_bot_blocked=True)
-    except TypeError:
-        await s.db.upsert_user(update.effective_user)
-    await s.db.opt_in(update.effective_user.id, False)
-    await update.message.reply_text("✅ Optional messages turned off. Your support chat still works.")
-
-
 async def broadcast(update, context):
     """Create an idempotent broadcast draft preserving raw formatting and requiring explicit confirmation."""
     if not await authorize(update, context):
@@ -2779,12 +2748,12 @@ async def broadcast(update, context):
         )
         return
 
-    audience = f"Label '{label}' (opted-in only)" if label else "All opted-in customers"
+    audience = f"Label '{label}'" if label else "All eligible customers"
     ttl_mins = max(1, ttl // 60)
     preview = (
         f"📝 BROADCAST DRAFT #{bid}\n"
         f"🎯 Audience: {audience}\n"
-        f"👥 Eligible opted-in recipients: {eligible}\n"
+        f"👥 Eligible recipients: {eligible}\n"
         f"⏳ Draft expires in: {ttl_mins} minutes\n"
         f"🔐 Confirmation locked to sender ID: {update.effective_user.id}\n"
         "━━━━━━━━━━━━━━━━━━\n"
@@ -2914,13 +2883,18 @@ async def broadcast_check(update, context):
 
     player = report["user"]
     delivery = report["delivery"]
+    eligible = (
+        not bool(player.get("is_blocked"))
+        and not bool(player.get("bot_blocked"))
+        and not bool(player.get("marketing_opted_out"))
+    )
     lines = [
         f"🔎 PLAYER {uid}",
         f"👤 {short(player.get('name') or 'Unknown', 75)}",
         f"🚫 Staff block: {bool(player.get('is_blocked'))}",
         f"🚫 Telegram unreachable: {bool(player.get('bot_blocked'))}",
-        f"✅ Optional updates opt-in: {bool(player.get('marketing_opt_in'))}",
-        f"🔕 Opted out: {bool(player.get('marketing_opted_out'))}",
+        f"🔕 Consent withdrawn: {bool(player.get('marketing_opted_out'))}",
+        f"📢 Broadcast eligible: {eligible}",
     ]
     if delivery:
         verified = delivery.get("delivery_verified")
@@ -2968,12 +2942,12 @@ async def broadcast_callback(update, context):
         await q.edit_message_text(f"Broadcast #{bid} cancelled.")
     elif count == 0:
         await q.edit_message_text(
-            f"✅ Broadcast #{bid} completed with 0 eligible opted-in recipients.\nCheck: /bstatus {bid}"
+            f"✅ Broadcast #{bid} completed with 0 eligible recipients.\nCheck: /bstatus {bid}"
         )
     else:
         s.broadcast_wakeup.set()
         await q.edit_message_text(
-            f"✅ Broadcast #{bid} queued for {count} opted-in customers.\n"
+            f"✅ Broadcast #{bid} queued for {count} eligible customers.\n"
             f"Progress: /bstatus {bid}\n"
             f"Check a player: /bcheck <telegram_id> {bid}"
         )
@@ -3010,8 +2984,6 @@ async def post_init(app):
         BotCommand("help", "Show commands"),
         BotCommand("games", "Choose a game"),
         BotCommand("support", "Reach staff"),
-        BotCommand("optin", "Turn on optional updates"),
-        BotCommand("optout", "Turn off optional updates"),
         BotCommand("privacy", "Privacy policy"),
         BotCommand("delete_data", "Delete customer records"),
     ]
@@ -3038,7 +3010,7 @@ async def post_init(app):
         BotCommand("block", "Block customer"),
         BotCommand("unblock", "Unblock customer"),
         BotCommand("deposit", "Staff: record a deposit"),
-        BotCommand("broadcast", "Staff: draft opted-in broadcast"),
+        BotCommand("broadcast", "Staff: draft customer broadcast"),
         BotCommand("staffcheck", "Check your staff access"),
         BotCommand("bstatus", "Broadcast delivery status"),
         BotCommand("bcheck", "Check player broadcast"),
@@ -3177,8 +3149,6 @@ def build_app(cfg=None, db=None):
         ("support", support),
         ("privacy", privacy),
         ("delete_data", delete_data),
-        ("optin", optin),
-        ("optout", optout),
         ("recoversecret", recover_secret_cmd),
     ):
         app.add_handler(CommandHandler(command, handler, filters=private))

@@ -19,7 +19,7 @@ All listed IDs can use customer management and CRM functions, including broadcas
 /broadcast --label=VIP Hello {name}, an update for you.
 ```
 
-A preview appears; **the same staff member who created the draft** must tap Confirm or Cancel. Only customers who have opted in using `/optin` and who are not blocked will be queued. The bot respects `/optout`, including requests made after a broadcast is queued.
+A preview appears; **the same staff member who created the draft** must tap Confirm or Cancel. Promotional consent is obtained during Facebook onboarding before transfer to Telegram (no separate customer `/optin` or `/optout` commands are registered). Preview, confirmation, and pre-send delivery checks all enforce consistent eligibility: staff-blocked, Telegram-unreachable, consent-withdrawn (`marketing_opted_out`), and removed/deleted customers are excluded, including withdrawals or removals recorded after a broadcast is queued.
 
 `BROADCAST_GAP_SECONDS=1.0` means at least one second **between broadcast deliveries in this bot worker**; lower old values are automatically clamped to one second. Telegram API rate limits and retries may make actual delivery slower. Already queued messages may be dropped if a customer becomes blocked.
 
@@ -37,7 +37,7 @@ Anywhere inside the authorized staff group:
 /unblock 123456789
 ```
 
-Block means bot-level support suspension; it does not ban the Telegram account or block other bots. It prevents new support messages, game-selection/start interactions, and queued delivery to/from the customer, including broadcasts. The blocked flag persists in PostgreSQL and is visible in the pinned customer profile; all changes are audited. Customers can still use `/privacy`, `/optout` and `/delete_data` to exercise data/privacy rights. Unblock restores messaging.
+Block means bot-level support suspension; it does not ban the Telegram account or block other bots. It prevents new support messages, game-selection/start interactions, and queued delivery to/from the customer, including broadcasts. The blocked flag persists in PostgreSQL and is visible in the pinned customer profile; all changes are audited. Customers can still use `/privacy` and `/delete_data` to exercise data/privacy rights. Unblock restores messaging.
 
 ## Deployment
 

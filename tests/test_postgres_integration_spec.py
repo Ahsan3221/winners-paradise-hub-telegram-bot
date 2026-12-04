@@ -144,19 +144,31 @@ def test_pg_atomic_incoming_dedup_request_key_reconciliation_and_cascade(pg_db):
         assert r2["status"] == "duplicate" and r2["job_id"] is None
 
         # Duplicate broadcast command request_key is deduplicated by partial unique index.
+        # Customer onboarded without Telegram /optin is immediately eligible.
         d1 = await pg_db.broadcast_draft(1, "Line 1\nLine 2", None, request_key="pg-spec-req-1")
         d2 = await pg_db.broadcast_draft(1, "Line 1\nLine 2", None, request_key="pg-spec-req-1")
         assert d1["duplicate"] is False
+        assert d1["eligible_count"] >= 1
         assert d2["duplicate"] is True and d2["id"] == d1["id"]
+        assert await pg_db.broadcast_confirm(d1["id"], 1, False) == 0
 
         # Zero-recipient confirmation reconciles immediately to completed with original_recorded provenance.
-        zero_count = await pg_db.broadcast_confirm(d1["id"], 1, True)
-        if zero_count == 0:
-            rep = await pg_db.broadcast_report(d1["id"])
-            assert rep["status"] == BROADCAST_COMPLETED
-            assert rep["queued_count_source"] == COUNT_SOURCE_ORIGINAL
+        d_empty = await pg_db.broadcast_draft(
+            1, "Empty audience check", "pg_spec_nonexistent_label", request_key="pg-spec-req-empty"
+        )
+        assert d_empty["eligible_count"] == 0
+        zero_count = await pg_db.broadcast_confirm(d_empty["id"], 1, True)
+        assert zero_count == 0
+        rep = await pg_db.broadcast_report(d_empty["id"])
+        assert rep["status"] == BROADCAST_COMPLETED
+        assert rep["queued_count_source"] == COUNT_SOURCE_ORIGINAL
 
-        # Privacy delete cascades outbox and child rows.
+        # Privacy / manual customer removal cascades pending broadcast & support outbox rows
+        # and prevents subsequent queued delivery.
+        d_rm = await pg_db.broadcast_draft(1, "Should cascade on delete", None, request_key="pg-spec-req-del")
+        rm_count = await pg_db.broadcast_confirm(d_rm["id"], 1, True)
+        assert rm_count >= 1
+
         await pg_db.delete_user(uid)
         assert await pg_db.user(uid) is None
 

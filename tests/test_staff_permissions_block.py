@@ -152,5 +152,68 @@ def test_blocked_inbound_and_queued_deliveries_are_rejected():
     assert 'row.get("is_blocked")' in workers
     assert "if await _reject_blocked(update, context):" in source
     assert '("is_blocked", "BOOLEAN NOT NULL DEFAULT FALSE")' in db
-    assert "AND NOT is_blocked" in db
+    assert db.count("WHERE NOT is_blocked") >= 4
     assert "async def set_blocked" in db
+
+    # Behavioral verification: blocked customers are rejected for inbound messages
+    # and skipped for queued support & broadcast deliveries without calling Telegram.
+    bot = importlib.import_module("bot")
+    from delivery_types import DeliveryOutcome, DeliveryResult
+
+    async def exercise():
+        blocked_row = {
+            "user_id": 987,
+            "topic_id": 444,
+            "topic_status": "open",
+            "is_blocked": True,
+            "bot_blocked": False,
+            "marketing_opt_in": True,
+            "marketing_opted_out": False,
+        }
+        fake_db = SimpleNamespace(
+            user=AsyncMock(return_value=blocked_row),
+            register_and_enqueue_incoming=AsyncMock(),
+        )
+        cfg = SimpleNamespace(
+            group_id=-1001,
+            telegram_api_call_timeout=10.0,
+            delivery_lease_seconds=120,
+        )
+        state = SimpleNamespace(db=fake_db, cfg=cfg, support_wakeup=MagicMock())
+
+        # 1. Inbound customer message is rejected before enqueuing.
+        msg = SimpleNamespace(
+            chat=SimpleNamespace(id=987),
+            message_id=11,
+            reply_text=AsyncMock(),
+        )
+        update = SimpleNamespace(
+            effective_chat=SimpleNamespace(id=987, type="private"),
+            effective_user=SimpleNamespace(id=987, full_name="Blocked User", username="blocked"),
+            effective_message=msg,
+            message=msg,
+            callback_query=None,
+        )
+        ctx = SimpleNamespace(application=SimpleNamespace(bot_data={"state": state}))
+        await bot.customer_message(update, ctx)
+        fake_db.register_and_enqueue_incoming.assert_not_awaited()
+        msg.reply_text.assert_awaited_once()
+        assert "blocked" in msg.reply_text.await_args.args[0].lower()
+
+        # 2. Queued support and broadcast deliveries skip without sending.
+        api = SimpleNamespace(
+            copy_message=AsyncMock(),
+            send_message=AsyncMock(),
+        )
+        app = SimpleNamespace(bot=api)
+        for job in (
+            {"user_id": 987, "direction": "customer", "source_chat_id": 987, "source_message_id": 12},
+            {"user_id": 987, "direction": "staff", "source_chat_id": -1001, "source_message_id": 13},
+            {"user_id": 987, "direction": "broadcast", "body": "Promo"},
+        ):
+            res = await bot.deliver_job(app, state, job)
+            assert res == DeliveryResult(DeliveryOutcome.SKIPPED, "customer_blocked")
+        api.copy_message.assert_not_awaited()
+        api.send_message.assert_not_awaited()
+
+    asyncio.run(exercise())

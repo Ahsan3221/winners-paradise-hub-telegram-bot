@@ -117,7 +117,7 @@ def test_optout_prevents_queued_broadcast_and_returns_skipped(monkeypatch):
     api.send_message.assert_not_awaited()
 
 
-def test_missing_consent_skips_optional_broadcast(monkeypatch):
+def test_facebook_onboarded_customer_without_telegram_optin_is_eligible(monkeypatch):
     bot = load_bot_stubbed(monkeypatch)
     db = types.SimpleNamespace(
         user=AsyncMock(
@@ -130,7 +130,9 @@ def test_missing_consent_skips_optional_broadcast(monkeypatch):
             }
         )
     )
-    api = types.SimpleNamespace(send_message=AsyncMock())
+    api = types.SimpleNamespace(
+        send_message=AsyncMock(return_value=types.SimpleNamespace(message_id=456))
+    )
     s = types.SimpleNamespace(db=db, cfg=types.SimpleNamespace(group_id=-10088))
     result = asyncio.run(
         bot.deliver_job(
@@ -139,5 +141,5 @@ def test_missing_consent_skips_optional_broadcast(monkeypatch):
             {"user_id": 77, "direction": "broadcast", "body": "Promo"},
         )
     )
-    assert result == DeliveryResult(DeliveryOutcome.SKIPPED, "consent_not_confirmed")
-    api.send_message.assert_not_awaited()
+    assert result == DeliveryResult(DeliveryOutcome.SENT, telegram_message_id=456)
+    api.send_message.assert_awaited_once_with(chat_id=77, text="Promo")

@@ -671,13 +671,13 @@ def test_delivery_outcomes_never_falsely_mark_sent_or_mirror_skips_and_failures(
         bid = db.create_broadcast(queued_count=5)
         db.seed_user(1, topic_id=101, is_blocked=True, marketing_opt_in=True)
         db.seed_user(2, topic_id=102, marketing_opt_in=True, marketing_opted_out=True)
-        db.seed_user(3, topic_id=103, marketing_opt_in=False, marketing_opted_out=False)
-        db.seed_user(4, topic_id=104, marketing_opt_in=True, marketing_opted_out=False)
-        db.seed_user(5, topic_id=105, marketing_opt_in=True, marketing_opted_out=False)
+        db.seed_user(3, topic_id=103, marketing_opt_in=False, marketing_opted_out=False, bot_blocked=True)
+        db.seed_user(4, topic_id=104, marketing_opt_in=False, marketing_opted_out=False)
+        db.seed_user(5, topic_id=105, marketing_opt_in=False, marketing_opted_out=False)
 
         j_blocked = await db.outbox_enqueue(1, "broadcast", body="Hi", key=f"broadcast:{bid}:1", broadcast_id=bid)
         j_optout = await db.outbox_enqueue(2, "broadcast", body="Hi", key=f"broadcast:{bid}:2", broadcast_id=bid)
-        j_noconsent = await db.outbox_enqueue(3, "broadcast", body="Hi", key=f"broadcast:{bid}:3", broadcast_id=bid)
+        j_unreachable = await db.outbox_enqueue(3, "broadcast", body="Hi", key=f"broadcast:{bid}:3", broadcast_id=bid)
         j_failed = await db.outbox_enqueue(4, "broadcast", body="Hi", key=f"broadcast:{bid}:4", broadcast_id=bid)
         j_sent = await db.outbox_enqueue(5, "broadcast", body="Hi", key=f"broadcast:{bid}:5", broadcast_id=bid)
 
@@ -704,8 +704,8 @@ def test_delivery_outcomes_never_falsely_mark_sent_or_mirror_skips_and_failures(
         assert db.outbox[j_blocked]["skip_reason"] == "customer_blocked"
         assert db.outbox[j_optout]["state"] == STATE_SKIPPED
         assert db.outbox[j_optout]["skip_reason"] == "customer_opted_out"
-        assert db.outbox[j_noconsent]["state"] == STATE_SKIPPED
-        assert db.outbox[j_noconsent]["skip_reason"] == "consent_not_confirmed"
+        assert db.outbox[j_unreachable]["state"] == STATE_SKIPPED
+        assert db.outbox[j_unreachable]["skip_reason"] == "telegram_unreachable"
         assert db.outbox[j_failed]["state"] == STATE_DEAD
         assert db.users[4]["bot_blocked"] is True
         assert db.outbox[j_sent]["state"] == STATE_SENT
@@ -716,7 +716,7 @@ def test_delivery_outcomes_never_falsely_mark_sent_or_mirror_skips_and_failures(
         assert list(db.mirrors.keys()) == [j_sent]
         assert j_blocked not in db.mirrors
         assert j_optout not in db.mirrors
-        assert j_noconsent not in db.mirrors
+        assert j_unreachable not in db.mirrors
         assert j_failed not in db.mirrors
         assert db.broadcasts[bid]["state"] == BROADCAST_COMPLETED_WITH_ERRORS
 

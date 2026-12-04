@@ -2,7 +2,7 @@
 
 This bot preserves existing `winners_paradise_hub_users`, `winners_paradise_hub_topics`, and `winners_paradise_hub_staff` PostgreSQL tables and existing forum topic IDs. Additional CRM tables are created additively.
 
-**Features:** customer labels (case-insensitive, any custom value), game account lookup, saved plaintext game passwords, account auto-capture from staff chat templates, pinned customer profiles, notes, assignment, audit history, durable message queue, owner-only staff management, opt-in broadcasts, privacy/deletion commands and **CashMaster** game selection.
+**Features:** customer labels (case-insensitive, any custom value), game account lookup, saved plaintext game passwords, account auto-capture from staff chat templates, pinned customer profiles, notes, assignment, audit history, durable message queue, owner-only staff management, customer broadcasts, privacy/deletion commands and **CashMaster** game selection.
 
 **Automatic account capture:** send in a customer's staff forum topic:
 ```text

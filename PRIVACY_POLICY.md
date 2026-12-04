@@ -16,9 +16,9 @@ For the purpose of responding to customer inquiries, the bot processes Telegram 
 
 We use this information to route support conversations to our staff, maintain customer support records, identify the relevant game account when assisting a customer, prevent duplicate work, and maintain a record of staff actions. Access is restricted to explicitly authorized staff IDs and the operator's administrators.
 
-## Optional messages
+## Promotional notifications and unsubscribe
 
-The bot will send optional broadcasts only if a customer chooses `/optin`. Customers can withdraw permission with `/optout` at any time. These choices do not affect their ability to request support.
+Promotional notification consent is obtained during Facebook onboarding before transferring customers to this Telegram support bot; duplicate Telegram enrollment is not required. Customers who wish to stop promotional messages may contact support at any time so the operator can manually record an unsubscribe (`marketing_opted_out = TRUE`) or remove their customer record, or customers may use `/delete_data` to request deletion of their bot profile. Recorded unsubscribe preferences and prior consent withdrawals remain respected and do not prevent customers from receiving support.
 
 ## Service providers and storage
 

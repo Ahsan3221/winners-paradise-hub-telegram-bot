@@ -1,11 +1,12 @@
-"""Regression: support registration (/start) does NOT auto-enroll promotional consent,
-/optout is exposed publicly and in /help and /privacy, and existing opt-outs are preserved."""
+"""Regression: customer-facing /optin and /optout are removed, /start preserves existing
+flags without duplicate Telegram consent prompts, and broadcast eligibility recognizes
+Facebook-onboarding consent while respecting withdrawn consent, blocks, and unreachability."""
 import ast
 import asyncio
 import importlib
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 ROOT = Path(__file__).resolve().parents[1]
 BOT = ROOT / "bot.py"
@@ -17,14 +18,23 @@ def test_python_source_is_valid():
     ast.parse(DB.read_text(encoding="utf-8"))
 
 
-def test_optout_exposed_in_public_menu_help_and_privacy():
+def test_optin_and_optout_removed_from_customer_interfaces():
     source = BOT.read_text(encoding="utf-8")
-    assert 'BotCommand("optout"' in source
-    assert '("optout", optout)' in source
-    assert "/optout" in source
+    assert 'BotCommand("optin"' not in source
+    assert 'BotCommand("optout"' not in source
+    assert '("optin",' not in source
+    assert '("optout",' not in source
+    assert "async def optin(" not in source
+    assert "async def optout(" not in source
+    assert "/optin" not in source
+    assert "/optout" not in source
+    # Account deletion remains available in customer menu, help, and privacy.
+    assert 'BotCommand("delete_data"' in source
+    assert '("delete_data", delete_data)' in source
+    assert "/delete_data" in source
 
 
-def test_customer_start_does_not_auto_opt_in_for_promotions():
+def test_customer_start_preserves_existing_flags_without_duplicate_enrollment():
     bot = importlib.import_module("bot")
 
     async def exercise():
@@ -62,13 +72,18 @@ def test_customer_start_does_not_auto_opt_in_for_promotions():
         await bot.customer_start(update, ctx)
         db.opt_in.assert_not_awaited()
         msg.reply_text.assert_awaited_once()
+        reply_text = msg.reply_text.await_args.args[0]
+        assert "/optin" not in reply_text
+        assert "/optout" not in reply_text
 
     asyncio.run(exercise())
 
 
-def test_broadcast_requires_affirmative_consent_and_respects_optout():
+def test_broadcast_eligibility_recognizes_facebook_consent_and_respects_exclusions():
     database = DB.read_text(encoding="utf-8")
-    assert database.count("WHERE marketing_opt_in = TRUE") >= 4
+    assert "marketing_opt_in = TRUE" not in database
+    assert database.count("WHERE NOT is_blocked") >= 4
+    assert "AND NOT bot_blocked" in database
     assert "AND NOT marketing_opted_out" in database
     assert "async def opt_in(" in database
     assert "marketing_opted_out=%s" in database

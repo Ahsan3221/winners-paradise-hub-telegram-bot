@@ -1,14 +1,19 @@
-# Broadcast eligibility after /start
+# Broadcast Onboarding and Eligibility Workflow
 
-**Operational behavior**
-- A first-time user who sends `/start` is added to the bot's eligible broadcast audience automatically, after the support record is created.
-- The customer receives **no extra opt-in notice, popup or buttons**. The existing welcome text and bonus/game selection remain unchanged.
-- `/optin` is no longer a registered customer command.
-- `/optout` is not shown in the bot's command menu; the underlying command still functions when a customer types it explicitly, so requests to stop updates continue to be respected.
-- Blocked customers, customers who opted out, and failed Telegram delivery targets are excluded as before. Sending a broadcast still requires the authorized staff member to confirm a preview; broadcast messages are paced with at least one second between sends.
+## Operational behavior
+- Promotional notification consent is obtained during Facebook onboarding before customers are transferred to Telegram.
+- Customers receive **no duplicate Telegram opt-in notice, popup, or enrollment step** on `/start`. Existing welcome text, bonus options, and game selection remain unchanged.
+- Customer-facing `/optin` and `/optout` commands are removed from command handlers, Telegram command menus, `/help`, and `/privacy`.
+- Broadcast preview (`/broadcast`), confirmation, and final pre-send delivery checks enforce consistent eligibility rules:
+  - Excluded: administratively blocked customers (`is_blocked`), Telegram-unreachable customers (`bot_blocked`), customers with withdrawn consent (`marketing_opted_out`), and deleted/removed customers.
+  - Sending a broadcast still requires the authorized staff member who created the draft to confirm the preview; broadcast messages are paced with at least one second between sends, and staff-topic broadcast mirrors are delivered silently (`disable_notification=True`).
+- Manual unsubscribe (`db.opt_in(uid, False)` setting `marketing_opted_out = TRUE`), customer blocking (`/block`), and customer deletion (`/delete_data` or `db.delete_user(uid)`) remain preserved and prevent queued or future promotional deliveries without resetting historical withdrawal flags.
 
-**Legacy user limitation**
-Existing `marketing_opt_in=FALSE` records are kept excluded. The old data does not distinguish a default false value from a customer's previous `/optout`. Automatically forcing every legacy false record to true would silently override past opt-outs. A customer who wants to resume messages can request re-subscription through support; no automatic backfill is performed.
+## Known provenance limitation
+- The existing PostgreSQL schema does not contain a separate Facebook-consent provenance column; `source` is only populated when customers enter via an explicit deep link (`/start src_facebook`), and legacy records may have `source IS NULL`.
+- Consequently, the bot's SQL eligibility rules cannot technically distinguish an organic/direct Telegram registration from a Facebook-transferred customer whose `source` is `NULL`. Eligibility therefore relies on the owner's Facebook transfer workflow combined with manual removal, blocking, and consent-withdrawal records.
+- Historical preference and withdrawal flags (`marketing_opted_out`) are never automatically reset, and removed customers are never silently re-enrolled.
 
-**After Railway deployment**
-Check the bot's /start with a test Telegram account not previously registered in that bot, then use /broadcast from the authorized staff group. Check the preview recipient count, send a small test first and verify that no legacy opt-outs or blocked accounts are included. Source updates alone do not confirm that Railway has redeployed.
+## Verification after deployment
+- Verify `/help`, `/privacy`, and the Telegram public command menu show no `/optin` or `/optout` entries while retaining `/start`, `/games`, `/support`, `/privacy`, and `/delete_data`.
+- Verify `/bcheck <telegram_id>` and `/broadcast` draft previews reflect consistent eligibility and continue excluding blocked, unreachable, withdrawn, and deleted customers.

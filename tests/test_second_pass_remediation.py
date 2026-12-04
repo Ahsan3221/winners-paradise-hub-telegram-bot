@@ -509,8 +509,6 @@ class StatefulPass2DB:
                 skip = "customer_opted_out"
             elif u.get("bot_blocked"):
                 skip = "telegram_unreachable"
-            elif not u.get("marketing_opt_in"):
-                skip = "consent_not_confirmed"
         if skip is not None:
             j["state"] = STATE_SKIPPED
             j["skip_reason"] = skip

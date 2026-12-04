@@ -25,9 +25,9 @@ def test_valid_python_and_commands():
     assert '"bcheck": broadcast_check' in SRC
 
 
-def test_db_enforces_affirmative_consent_and_oldest_first_ordering():
-    assert DB.count("WHERE marketing_opt_in = TRUE") >= 4
-    assert "AND NOT is_blocked" in DB
+def test_db_enforces_consistent_eligibility_and_oldest_first_ordering():
+    assert "marketing_opt_in = TRUE" not in DB
+    assert DB.count("WHERE NOT is_blocked") >= 4
     assert "AND NOT bot_blocked" in DB
     assert "AND NOT marketing_opted_out" in DB
     assert "ORDER BY last_seen ASC, topic_id ASC, user_id ASC" in DB
